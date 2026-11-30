@@ -70,8 +70,8 @@ import kotlin.time.Instant
  * @param onBack Callback invoked when the user asks to navigate back.
  * @param onRemove Callback invoked when the user asks to remove the game from the collection.
  * @param modifier Modifier to be applied to the app bar.
- * @param isRemoveEnabled Whether the game can be removed (e.g. not while it is being read). The
- * back navigation is always enabled.
+ * @param isRemoveEnabled Whether the game can be removed (e.g. not while it is being read, nor
+ * during a play session). The back navigation is always enabled.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,8 +121,9 @@ fun GameDetailsTopBar(
  * - The play session controls (see [PlaySessionBar]), always displayed, below the content.
  *
  * The actions that are not available are disabled, as determined by the domain (see
- * [CollectionEntry.canLeavePlaying] and [CollectionEntry.canBeFinished]): while a play session is
- * active, the game cannot leave the PLAYING state, nor be finished for the first time.
+ * [CollectionEntry.canBeChanged] and [CollectionEntry.canCorrectPlayTime]): while a play session
+ * is active, only the notes can be edited, and the play time can only be edited once the game is
+ * categorized. Likewise, the caller is to disable removing the game (see [GameDetailsTopBar]).
  *
  * The view only emits the user's intents: how each one is carried out (e.g. which dialog is
  * displayed) is up to the caller.
@@ -171,9 +172,10 @@ fun GameDetailsScreenView(
                 onEditPlayTime = onEditPlayTime,
                 onAddRun = onAddRun,
                 onRegisterPlatinum = onRegisterPlatinum,
-                isStateChangeEnabled = entry.canLeavePlaying,
-                isAddRunEnabled = entry.canBeFinished,
-                isRegisterPlatinumEnabled = entry.canBeFinished,
+                isStateChangeEnabled = entry.canBeChanged,
+                isEditPlayTimeEnabled = entry.canCorrectPlayTime,
+                isAddRunEnabled = entry.canBeChanged,
+                isRegisterPlatinumEnabled = entry.canBeChanged,
                 modifier = panelModifier
             )
         },
@@ -317,10 +319,15 @@ class GameDetailsScreenViewPreviews {
     @Composable
     private fun PreviewOf(
         entry: CollectionEntry,
-        sessionElapsedTime: Duration? = null
+        sessionElapsedTime: Duration? = null,
+        isRemoveEnabled: Boolean = true
     ) {
         DemoGameVaultTheme {
-            Scaffold(topBar = { GameDetailsTopBar(onBack = { }, onRemove = { }) }) { innerPadding ->
+            Scaffold(
+                topBar = {
+                    GameDetailsTopBar(onBack = { }, onRemove = { }, isRemoveEnabled = isRemoveEnabled)
+                }
+            ) { innerPadding ->
                 GameDetailsScreenView(
                     entry = entry,
                     sessionElapsedTime = sessionElapsedTime,
@@ -367,6 +374,7 @@ class GameDetailsScreenViewPreviews {
     @Preview(showBackground = true, showSystemUi = true, name = "Replayed, during a session")
     @Composable
     fun ReplayedDuringSessionPreview() = PreviewOf(
+        isRemoveEnabled = false,
         entry = CollectionEntry(
             game = eldenRing,
             platforms = platforms,
@@ -390,6 +398,7 @@ class GameDetailsScreenViewPreviews {
     @Preview(showBackground = true, showSystemUi = true, name = "First playthrough, during a session")
     @Composable
     fun FirstPlaythroughDuringSessionPreview() = PreviewOf(
+        isRemoveEnabled = false,
         entry = CollectionEntry(
             game = eldenRing,
             platforms = platforms,

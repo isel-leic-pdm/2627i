@@ -12,8 +12,11 @@ import isel.dei.pdm.demos.gamevault.collection.games.details.GameDetailsScreenSt
 import isel.dei.pdm.demos.gamevault.collection.games.details.GameDetailsScreenState.Error
 import isel.dei.pdm.demos.gamevault.collection.games.details.GameDetailsScreenState.Loading
 import isel.dei.pdm.demos.gamevault.domain.PersistenceException
+import isel.dei.pdm.demos.gamevault.domain.toNonBlankStringOrNull
 import isel.dei.pdm.demos.gamevault.domain.collection.games.CollectionEntry
 import isel.dei.pdm.demos.gamevault.domain.collection.games.GameCollectionRepository
+import isel.dei.pdm.demos.gamevault.domain.collection.games.PlayStatus
+import isel.dei.pdm.demos.gamevault.domain.collection.games.PlayTime
 import isel.dei.pdm.demos.gamevault.domain.collection.games.StartSessionResult
 import isel.dei.pdm.demos.gamevault.sessions.PlaySessionReminders
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,6 +35,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -45,7 +51,7 @@ import kotlin.time.Duration.Companion.seconds
  * [GAME_ID_KEY] (e.g. passed by the screens that navigate to it). Its entry, which holds all that
  * the screen displays, the user's notes included, is observed, so that the screen reflects every
  * change to it (e.g. made through this screen). If the game is not in the collection (e.g. it was
- * just removed), the screen is [Closed], as it also is once the user leaves it (see
+ * just removed, through this screen or elsewhere; see [onRemove]), the screen is [Closed], as it also is once the user leaves it (see
  * [onStopSession]), so that closing the screen is signalled in a single way.
  *
  * While a play session is active, the time elapsed since it started is kept up to date: it is
@@ -61,7 +67,9 @@ import kotlin.time.Duration.Companion.seconds
  * @param savedStateHandle The handle from which the game's identifier is read.
  * @param reminders The scheduler of the reminders of the sessions, which become due once they
  * are long (e.g. if forgotten).
- * @param clock The clock used to compute the time elapsed since the session started.
+ * @param clock The clock used to compute the time elapsed since the session started, and the
+ * current date (see [today]).
+ * @param timeZone The user's time zone, in which the current date is computed (see [today]).
  * @throws IllegalStateException If the game's identifier is not in the [savedStateHandle].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -69,7 +77,8 @@ class GameDetailsViewModel(
     private val gameRepo: GameCollectionRepository,
     savedStateHandle: SavedStateHandle,
     private val reminders: PlaySessionReminders,
-    private val clock: Clock = Clock.System
+    private val clock: Clock = Clock.System,
+    private val timeZone: TimeZone = TimeZone.currentSystemDefault()
 ) : ViewModel() {
 
     private val gameId: Long = checkNotNull(savedStateHandle.get<Long>(GAME_ID_KEY)) {
@@ -194,6 +203,179 @@ class GameDetailsViewModel(
                     hasLeft.value = true
             } catch (e: PersistenceException) {
                 _actionFailure.value = GameActionFailure(GameActionFailure.Action.STOP_SESSION, e)
+            }
+        }
+    }
+
+    /**
+     * Changes the play state of the game to the given one (see [CollectionEntry.updateStatus]).
+     * Setting FINISHED on a game that was never finished also registers an undated completed run.
+     * The screen reflects it once stored, as the game is observed. If storing it fails, the
+     * failure is published in [actionFailure].
+     * If the current state is not [Displaying], the play status cannot be changed (see
+     * [CollectionEntry.canBeChanged]), the given state is NONE (games are not uncategorized), or
+     * it is the current one, no action is taken. It relies on [state] being collected, which is
+     * the case when invoked from the UI.
+     * @param newState The new play state.
+     */
+    fun onChangePlayStatus(newState: PlayStatus.State) {
+        val state = state.value
+        if (state !is Displaying || !state.entry.canBeChanged)
+            return
+        if (newState == PlayStatus.State.NONE || newState == state.entry.playStatus.state)
+            return
+        viewModelScope.launch {
+            try {
+                // The play status can only stop being changeable through this screen (e.g. by
+                // starting a session), so the stored entry is the one displayed
+                gameRepo.updateEntry(gameId) { it.updateStatus(newState) }
+            } catch (e: PersistenceException) {
+                _actionFailure.value =
+                    GameActionFailure(GameActionFailure.Action.CHANGE_PLAY_STATUS, e)
+            }
+        }
+    }
+
+    /**
+     * Replaces the total time spent playing the game with the given one (see
+     * [CollectionEntry.correctPlayTime]). The screen reflects it once stored, as the game is
+     * observed. If storing it fails, the failure is published in [actionFailure].
+     * If the current state is not [Displaying], or the play time cannot be corrected (see
+     * [CollectionEntry.canCorrectPlayTime]), no action is taken. It relies on [state] being
+     * collected, which is the case when invoked from the UI.
+     * @param timeSpent The total time spent playing.
+     */
+    fun onCorrectPlayTime(timeSpent: PlayTime) {
+        val state = state.value
+        if (state !is Displaying || !state.entry.canCorrectPlayTime)
+            return
+        viewModelScope.launch {
+            try {
+                // The play time can only stop being correctable through this screen (e.g. by
+                // starting a session), so the stored entry is the one displayed
+                gameRepo.updateEntry(gameId) { it.correctPlayTime(timeSpent) }
+            } catch (e: PersistenceException) {
+                _actionFailure.value =
+                    GameActionFailure(GameActionFailure.Action.CORRECT_PLAY_TIME, e)
+            }
+        }
+    }
+
+    /**
+     * The current date, in the user's time zone, which the accomplishments cannot be after (see
+     * [CollectionEntry.isValidAccomplishmentDate]).
+     */
+    val today: LocalDate
+        get() = clock.todayIn(timeZone)
+
+    /**
+     * Adds a run completed on the given date (see [CollectionEntry.addRun]). Adding the first one
+     * also finishes the game. The screen reflects it once stored, as the game is observed. If
+     * storing it fails, the failure is published in [actionFailure].
+     * If the current state is not [Displaying], the play status cannot be changed (see
+     * [CollectionEntry.canBeChanged]), or the date is not valid (see
+     * [CollectionEntry.isValidAccomplishmentDate]), no action is taken. It relies on [state] being
+     * collected, which is the case when invoked from the UI.
+     * @param completedOn The date the run was completed, or null if unknown.
+     */
+    fun onAddRun(completedOn: LocalDate?) {
+        val today = acceptedAccomplishmentDay(completedOn) ?: return
+        viewModelScope.launch {
+            try {
+                gameRepo.updateEntry(gameId) { it.addRun(completedOn, today) }
+            } catch (e: PersistenceException) {
+                _actionFailure.value = GameActionFailure(GameActionFailure.Action.ADD_RUN, e)
+            }
+        }
+    }
+
+    /**
+     * Registers the platinum, obtained on the given date, or replaces its date, if already
+     * registered (see [CollectionEntry.addPlatinum]). If the game was never finished, it also adds
+     * a run completed on the same date. The screen reflects it once stored, as the game is
+     * observed. If storing it fails, the failure is published in [actionFailure].
+     * If the current state is not [Displaying], the play status cannot be changed (see
+     * [CollectionEntry.canBeChanged]), the date is not valid (see
+     * [CollectionEntry.isValidAccomplishmentDate]), or it is the registered one, no action is
+     * taken. It relies on [state] being collected, which is the case when invoked from the UI.
+     * @param obtainedOn The date the platinum was obtained, or null if unknown.
+     */
+    fun onRegisterPlatinum(obtainedOn: LocalDate?) {
+        val today = acceptedAccomplishmentDay(obtainedOn) ?: return
+        val platinum = (state.value as Displaying).entry.playStatus.platinum
+        if (platinum != null && platinum.achievedOn == obtainedOn)
+            return
+        viewModelScope.launch {
+            try {
+                gameRepo.updateEntry(gameId) { it.addPlatinum(obtainedOn, today) }
+            } catch (e: PersistenceException) {
+                _actionFailure.value =
+                    GameActionFailure(GameActionFailure.Action.REGISTER_PLATINUM, e)
+            }
+        }
+    }
+
+    /**
+     * The current date, if an accomplishment on the given date can be registered: the game is
+     * [Displaying], its play status can be changed, and the date, if known, is valid. Otherwise,
+     * null. The current date is computed once, so that the date is checked against the same one
+     * the domain checks it against.
+     */
+    private fun acceptedAccomplishmentDay(date: LocalDate?): LocalDate? {
+        val state = state.value
+        if (state !is Displaying || !state.entry.canBeChanged)
+            return null
+        val today = today
+        if (date != null && !state.entry.isValidAccomplishmentDate(date, today))
+            return null
+        // The play status can only stop being changeable through this screen (e.g. by starting a
+        // session), and the game's release date is not changed through it, so the stored entry
+        // accepts what the displayed one does
+        return today
+    }
+
+    /**
+     * Replaces the user's notes about the game with the given text (see
+     * [CollectionEntry.updateNotes]), blank text clearing them. Unlike the remaining changes, it
+     * can be done while a play session is active. The screen reflects it once stored, as the game
+     * is observed. If storing it fails, the failure is published in [actionFailure].
+     * If the current state is not [Displaying], or the text has more than
+     * [CollectionEntry.MAX_NOTES_LENGTH] characters, no action is taken. It relies on [state]
+     * being collected, which is the case when invoked from the UI.
+     * @param notes The typed notes.
+     */
+    fun onEditNotes(notes: String) {
+        if (state.value !is Displaying || notes.length > CollectionEntry.MAX_NOTES_LENGTH)
+            return
+        viewModelScope.launch {
+            try {
+                gameRepo.updateEntry(gameId) { it.updateNotes(notes.toNonBlankStringOrNull()) }
+            } catch (e: PersistenceException) {
+                _actionFailure.value = GameActionFailure(GameActionFailure.Action.EDIT_NOTES, e)
+            }
+        }
+    }
+
+    /**
+     * Removes the game from the collection, with everything registered about it. Once removed, the
+     * screen is [Closed], as the game is observed and is no longer in the collection, which is how
+     * the screen is closed whatever removed it. If removing it fails, the failure is published in
+     * [actionFailure].
+     * If the current state is not [Displaying], or the game cannot be removed (see
+     * [CollectionEntry.canBeChanged]), as a play session is active, no action is taken. It relies
+     * on [state] being collected, which is the case when invoked from the UI.
+     */
+    fun onRemove() {
+        val state = state.value
+        if (state !is Displaying || !state.entry.canBeChanged)
+            return
+        viewModelScope.launch {
+            try {
+                // Sessions can only be started through this screen, so the game has none. If it
+                // was removed meanwhile (e.g. elsewhere), the screen is closed all the same.
+                gameRepo.remove(gameId)
+            } catch (e: PersistenceException) {
+                _actionFailure.value = GameActionFailure(GameActionFailure.Action.REMOVE, e)
             }
         }
     }

@@ -54,7 +54,7 @@ class AndroidPlaySessionNotifier(
             .Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
             .setName(context.getString(R.string.play_session_channel_name))
             .setDescription(context.getString(R.string.play_session_channel_description))
-            .setShowBadge(false)
+            .setShowBadge(true)
             .build()
         manager.createNotificationChannel(channel)
     }

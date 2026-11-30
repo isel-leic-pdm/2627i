@@ -7,7 +7,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -44,6 +43,7 @@ class PlayStatusPanelTest {
     private fun setPanelContent(
         playStatus: PlayStatus = PlayStatus(state = PlayStatus.State.PLAYING),
         isStateChangeEnabled: Boolean = true,
+        isEditPlayTimeEnabled: Boolean = true,
         isAddRunEnabled: Boolean = true,
         isRegisterPlatinumEnabled: Boolean = true
     ) {
@@ -56,6 +56,7 @@ class PlayStatusPanelTest {
                     onAddRun = { runAdditions++ },
                     onRegisterPlatinum = { platinumRegistrations++ },
                     isStateChangeEnabled = isStateChangeEnabled,
+                    isEditPlayTimeEnabled = isEditPlayTimeEnabled,
                     isAddRunEnabled = isAddRunEnabled,
                     isRegisterPlatinumEnabled = isRegisterPlatinumEnabled
                 )
@@ -193,16 +194,18 @@ class PlayStatusPanelTest {
     fun disabled_actions_are_not_enabled_and_do_not_trigger_their_callbacks() {
         setPanelContent(
             isStateChangeEnabled = false,
+            isEditPlayTimeEnabled = false,
             isAddRunEnabled = false,
             isRegisterPlatinumEnabled = false
         )
 
         node(PlayStatusPanelTestTags.CHANGE_STATE_BUTTON).assertIsNotEnabled().performClick()
+        node(PlayStatusPanelTestTags.EDIT_PLAY_TIME_BUTTON).assertIsNotEnabled().performClick()
         node(PlayStatusPanelTestTags.ADD_RUN_BUTTON).assertIsNotEnabled().performClick()
         addPlatinumChip().action().assertIsNotEnabled().performClick()
-        node(PlayStatusPanelTestTags.EDIT_PLAY_TIME_BUTTON).assertIsEnabled()
 
         assertEquals(0, stateChanges)
+        assertEquals(0, playTimeEdits)
         assertEquals(0, runAdditions)
         assertEquals(0, platinumRegistrations)
     }

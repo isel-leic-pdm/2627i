@@ -42,8 +42,6 @@ import isel.dei.pdm.demos.gamevault.ui.theme.DemoGameVaultTheme
  * configuration changes, instead of in the view model. The filters can only be opened while
  * browsing, as the view (where the sheet is displayed) is not displayed otherwise.
  *
- * DRAFT: The callbacks of screens that do not exist yet default to no-ops.
- *
  * @param viewModel The view model for the screen.
  * @param onBack The callback to be invoked when the back button is pressed.
  * @param onGameSelected The callback to be invoked when the user selects a game of the collection.
@@ -52,7 +50,7 @@ import isel.dei.pdm.demos.gamevault.ui.theme.DemoGameVaultTheme
 fun GameCollectionScreen(
     viewModel: GameCollectionViewModel,
     onBack: () -> Unit,
-    onGameSelected: (CollectionItem) -> Unit = { }
+    onGameSelected: (CollectionItem) -> Unit
 ) {
     val currentState = viewModel.state.collectAsStateWithLifecycle().value
     var isFiltersSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -142,7 +140,8 @@ class GameCollectionScreenPreviews {
                     platformRepo = FakePlatformCollectionRepository(),
                     savedStateHandle = SavedStateHandle()
                 ),
-                onBack = {}
+                onBack = {},
+                onGameSelected = {}
             )
         }
     }

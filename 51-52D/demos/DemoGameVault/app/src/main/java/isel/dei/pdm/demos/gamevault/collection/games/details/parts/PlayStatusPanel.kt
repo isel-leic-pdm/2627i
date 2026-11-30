@@ -50,10 +50,8 @@ import kotlinx.datetime.LocalDate
  *
  * The panel only emits the user's intents: how each change is made (e.g. which dialog is
  * displayed) is up to the caller. It also does not enforce the domain rules: the caller decides
- * which actions are available (e.g. while a play session is active, the game cannot leave the
- * PLAYING state, nor be finished for the first time, which also applies to registering the
- * platinum without completed runs; see
- * [isel.dei.pdm.demos.gamevault.domain.collection.games.CollectionEntry]).
+ * which actions are available (e.g. while a play session is active, the play status cannot be
+ * changed; see [isel.dei.pdm.demos.gamevault.domain.collection.games.CollectionEntry]).
  *
  * @param playStatus The play status to be displayed.
  * @param onChangeState Callback invoked when the user asks to change the play state.
@@ -63,6 +61,7 @@ import kotlinx.datetime.LocalDate
  * edit it, if already registered.
  * @param modifier Modifier to be applied to the panel's layout.
  * @param isStateChangeEnabled Whether the play state can be changed.
+ * @param isEditPlayTimeEnabled Whether the time spent playing can be edited.
  * @param isAddRunEnabled Whether a completed run can be added.
  * @param isRegisterPlatinumEnabled Whether the platinum can be registered (or edited).
  */
@@ -75,6 +74,7 @@ fun PlayStatusPanel(
     onRegisterPlatinum: () -> Unit,
     modifier: Modifier = Modifier,
     isStateChangeEnabled: Boolean = true,
+    isEditPlayTimeEnabled: Boolean = true,
     isAddRunEnabled: Boolean = true,
     isRegisterPlatinumEnabled: Boolean = true
 ) {
@@ -97,6 +97,7 @@ fun PlayStatusPanel(
             actionIcon = Icons.Filled.Edit,
             actionDescription = stringResource(R.string.game_details_play_time_edit_description),
             onAction = onEditPlayTime,
+            isActionEnabled = isEditPlayTimeEnabled,
             actionTag = PlayStatusPanelTestTags.EDIT_PLAY_TIME_BUTTON
         ) {
             if (playStatus.timeSpent.isNotRecorded) {
@@ -320,7 +321,7 @@ class PlayStatusPanelPreviews {
         }
     }
 
-    @Preview(showBackground = true, name = "During a session of a game not finished yet")
+    @Preview(showBackground = true, name = "During a session")
     @Composable
     fun DuringSessionPreview() {
         DemoGameVaultTheme {
@@ -334,6 +335,7 @@ class PlayStatusPanelPreviews {
                 onAddRun = { },
                 onRegisterPlatinum = { },
                 isStateChangeEnabled = false,
+                isEditPlayTimeEnabled = false,
                 isAddRunEnabled = false,
                 isRegisterPlatinumEnabled = false,
                 modifier = Modifier.padding(16.dp)

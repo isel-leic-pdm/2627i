@@ -28,10 +28,17 @@ import isel.dei.pdm.demos.gamevault.adapters.fakes.FakePlaySessionReminders
 import isel.dei.pdm.demos.gamevault.collection.games.details.GameDetailsScreenState.Closed
 import isel.dei.pdm.demos.gamevault.collection.games.details.GameDetailsScreenState.Displaying
 import isel.dei.pdm.demos.gamevault.collection.games.details.GameDetailsScreenTestTags.SCREEN_TAG
+import isel.dei.pdm.demos.gamevault.collection.games.details.parts.AccomplishmentDateDialog
+import isel.dei.pdm.demos.gamevault.collection.games.details.parts.AccomplishmentKind
+import isel.dei.pdm.demos.gamevault.collection.games.details.parts.ChangePlayStatusDialog
+import isel.dei.pdm.demos.gamevault.collection.games.details.parts.EditNotesDialog
+import isel.dei.pdm.demos.gamevault.collection.games.details.parts.EditPlayTimeDialog
+import isel.dei.pdm.demos.gamevault.collection.games.details.parts.RemoveGameDialog
 import isel.dei.pdm.demos.gamevault.collection.games.details.parts.StopSessionDialog
 import isel.dei.pdm.demos.gamevault.domain.PersistenceException
 import isel.dei.pdm.demos.gamevault.domain.RecoverablePersistenceException
 import isel.dei.pdm.demos.gamevault.domain.UnrecoverablePersistenceException
+import isel.dei.pdm.demos.gamevault.domain.collection.games.CollectionEntry
 import isel.dei.pdm.demos.gamevault.home.HomeScreenSampleData
 import isel.dei.pdm.demos.gamevault.ui.common.ErrorViewOverlay
 import isel.dei.pdm.demos.gamevault.ui.theme.DemoGameVaultTheme
@@ -43,7 +50,8 @@ import kotlinx.parcelize.Parcelize
  * the view displayed while it is being read (see [GameDetailsLoadingView]), or an error view from
  * which reading it can be retried.
  *
- * The game can only be removed while it is displayed. Once the screen is [Closed], the callback
+ * The game can only be removed while it is displayed, once confirmed through a dialog (see
+ * [RemoveGameDialog]). Once the screen is [Closed], the callback
  * of the reason is invoked (e.g. to close the screen), the loading view being displayed meanwhile,
  * as there is nothing left to display: [onGameNotFound] if the game is not in the collection (e.g.
  * it was just removed), or [onBack] if the user left the screen.
@@ -51,13 +59,17 @@ import kotlinx.parcelize.Parcelize
  * Play sessions are bound to the screen: stopping one is confirmed through a dialog (see
  * [StopSessionDialog]), and so is leaving the screen while one is active (through the app bar or
  * the system's back), as it stops the session. The screen is only left once the session is
- * stopped. Failures of the actions on the game are shown in a snackbar.
+ * stopped. While one is active, only the notes can be edited, the remaining actions being
+ * disabled (see [CollectionEntry.canBeChanged]).
+ *
+ * The play state is changed through a dialog (see [ChangePlayStatusDialog]), the play time is
+ * corrected through another (see [EditPlayTimeDialog]), the runs are added and the platinum is
+ * registered through another, which asks when (see [AccomplishmentDateDialog]), and the notes are
+ * edited through a full-screen one (see [EditNotesDialog]). Failures of the actions on the game
+ * are shown in a snackbar.
  *
  * At most one dialog is open at a time (see [DetailsDialog]). Which one is UI state, so it is kept
  * here, surviving configuration changes.
- *
- * DRAFT: The actions that are not implemented yet (i.e. those that change the game, which require
- * dialogs that do not exist yet, and removing it) are no-ops.
  *
  * @param viewModel The view model for the screen.
  * @param onBack The callback to be invoked when the user leaves the screen.
@@ -123,6 +135,80 @@ fun GameDetailsScreen(
                     onDismiss = { dialog = null }
                 )
             }
+        is DetailsDialog.ChangePlayStatus -> {
+            // Only while the play status can be changed (e.g. not if a session started meanwhile)
+            val displayed = currentState as? Displaying
+            if (displayed != null && openDialog.isAbout(displayed)) {
+                ChangePlayStatusDialog(
+                    currentState = displayed.entry.playStatus.state,
+                    isFinished = displayed.entry.playStatus.isFinished,
+                    onSave = { newState ->
+                        viewModel.onChangePlayStatus(newState)
+                        dialog = null
+                    },
+                    onDismiss = { dialog = null }
+                )
+            }
+        }
+        is DetailsDialog.EditPlayTime -> {
+            // Only while the play time can be corrected (e.g. not if a session started meanwhile)
+            val displayed = currentState as? Displaying
+            if (displayed != null && openDialog.isAbout(displayed)) {
+                EditPlayTimeDialog(
+                    playTime = displayed.entry.playStatus.timeSpent,
+                    onSave = { timeSpent ->
+                        viewModel.onCorrectPlayTime(timeSpent)
+                        dialog = null
+                    },
+                    onDismiss = { dialog = null }
+                )
+            }
+        }
+        is DetailsDialog.RecordAccomplishment -> {
+            // Only while the play status can be changed (e.g. not if a session started meanwhile)
+            val displayed = currentState as? Displaying
+            if (displayed != null && openDialog.isAbout(displayed)) {
+                AccomplishmentDateDialog(
+                    kind = openDialog.kind,
+                    entry = displayed.entry,
+                    today = viewModel.today,
+                    onSave = { date ->
+                        when (openDialog.kind) {
+                            AccomplishmentKind.RUN -> viewModel.onAddRun(date)
+                            AccomplishmentKind.PLATINUM -> viewModel.onRegisterPlatinum(date)
+                        }
+                        dialog = null
+                    },
+                    onDismiss = { dialog = null }
+                )
+            }
+        }
+        is DetailsDialog.RemoveGame -> {
+            // Only while the game can be removed (e.g. not if a session started meanwhile)
+            val displayed = currentState as? Displaying
+            if (displayed != null && openDialog.isAbout(displayed)) {
+                RemoveGameDialog(
+                    gameName = displayed.entry.game.name.value,
+                    onRemove = {
+                        viewModel.onRemove()
+                        dialog = null
+                    },
+                    onDismiss = { dialog = null }
+                )
+            }
+        }
+        is DetailsDialog.EditNotes ->
+            // The notes can always be edited, as long as the game is displayed
+            (currentState as? Displaying)?.let { displayed ->
+                EditNotesDialog(
+                    notes = displayed.entry.notes,
+                    onSave = { notes ->
+                        viewModel.onEditNotes(notes)
+                        dialog = null
+                    },
+                    onDismiss = { dialog = null }
+                )
+            }
         null -> Unit
     }
 
@@ -134,8 +220,8 @@ fun GameDetailsScreen(
         topBar = {
             GameDetailsTopBar(
                 onBack = onLeave,
-                onRemove = { },
-                isRemoveEnabled = currentState is Displaying
+                onRemove = { dialog = DetailsDialog.RemoveGame },
+                isRemoveEnabled = currentState is Displaying && currentState.entry.canBeChanged
             )
         }
     ) { innerPadding ->
@@ -149,11 +235,13 @@ fun GameDetailsScreen(
             is Displaying -> GameDetailsScreenView(
                 entry = currentState.entry,
                 sessionElapsedTime = currentState.sessionElapsedTime,
-                onChangeState = { },
-                onEditPlayTime = { },
-                onAddRun = { },
-                onRegisterPlatinum = { },
-                onEditNotes = { },
+                onChangeState = { dialog = DetailsDialog.ChangePlayStatus },
+                onEditPlayTime = { dialog = DetailsDialog.EditPlayTime },
+                onAddRun = { dialog = DetailsDialog.RecordAccomplishment(AccomplishmentKind.RUN) },
+                onRegisterPlatinum = {
+                    dialog = DetailsDialog.RecordAccomplishment(AccomplishmentKind.PLATINUM)
+                },
+                onEditNotes = { dialog = DetailsDialog.EditNotes },
                 onStartSession = onStartSession,
                 onStopSession = {
                     if (activeSession != null)
@@ -209,6 +297,74 @@ private sealed interface DetailsDialog : Parcelable {
         fun isAbout(state: Displaying): Boolean =
             state.entry.sessionStartTime?.toEpochMilliseconds() == sessionStartMillis
     }
+
+    /**
+     * The dialog through which the play state is changed (see [ChangePlayStatusDialog]), starting
+     * from the displayed game's current one, as long as the play status can be changed (see
+     * [CollectionEntry.canBeChanged]).
+     */
+    @Parcelize
+    data object ChangePlayStatus : DetailsDialog {
+
+        /**
+         * Whether it is about the play status of the given [state], i.e. whether it can be
+         * changed.
+         */
+        fun isAbout(state: Displaying): Boolean = state.entry.canBeChanged
+    }
+
+    /**
+     * The dialog through which the play time is corrected (see [EditPlayTimeDialog]). It is about
+     * the play time of the displayed game, starting from its current value, as long as it can be
+     * corrected (see [CollectionEntry.canCorrectPlayTime]).
+     */
+    @Parcelize
+    data object EditPlayTime : DetailsDialog {
+
+        /**
+         * Whether it is about the play time of the given [state], i.e. whether it can be
+         * corrected.
+         */
+        fun isAbout(state: Displaying): Boolean = state.entry.canCorrectPlayTime
+    }
+
+    /**
+     * The dialog through which the date of an accomplishment is told (see
+     * [AccomplishmentDateDialog]): of a completed run, which is added, or of the platinum, which is
+     * registered (or edited, if already registered), as long as the play status can be changed
+     * (see [CollectionEntry.canBeChanged]).
+     * @property kind The kind of accomplishment.
+     */
+    @Parcelize
+    data class RecordAccomplishment(val kind: AccomplishmentKind) : DetailsDialog {
+
+        /**
+         * Whether it is about the play status of the given [state], i.e. whether it can be
+         * changed.
+         */
+        fun isAbout(state: Displaying): Boolean = state.entry.canBeChanged
+    }
+
+    /**
+     * The dialog through which removing the game is confirmed (see [RemoveGameDialog]), as long as
+     * it can be removed (see [CollectionEntry.canBeChanged]).
+     */
+    @Parcelize
+    data object RemoveGame : DetailsDialog {
+
+        /**
+         * Whether it is about the game of the given [state], i.e. whether it can be removed.
+         */
+        fun isAbout(state: Displaying): Boolean = state.entry.canBeChanged
+    }
+
+    /**
+     * The dialog through which the notes are edited (see [EditNotesDialog]), starting from the
+     * displayed game's current ones. Unlike the remaining changes, it is valid during a play
+     * session.
+     */
+    @Parcelize
+    data object EditNotes : DetailsDialog
 }
 
 /**
@@ -225,6 +381,15 @@ private fun GameActionFailure.messageResId(): Int =
     when (action) {
         GameActionFailure.Action.START_SESSION -> R.string.game_details_start_session_failure
         GameActionFailure.Action.STOP_SESSION -> R.string.game_details_stop_session_failure
+        GameActionFailure.Action.CHANGE_PLAY_STATUS ->
+            R.string.game_details_change_play_status_failure
+        GameActionFailure.Action.CORRECT_PLAY_TIME ->
+            R.string.game_details_correct_play_time_failure
+        GameActionFailure.Action.ADD_RUN -> R.string.game_details_add_run_failure
+        GameActionFailure.Action.REGISTER_PLATINUM ->
+            R.string.game_details_register_platinum_failure
+        GameActionFailure.Action.EDIT_NOTES -> R.string.game_details_edit_notes_failure
+        GameActionFailure.Action.REMOVE -> R.string.game_details_remove_failure
     }
 
 /**

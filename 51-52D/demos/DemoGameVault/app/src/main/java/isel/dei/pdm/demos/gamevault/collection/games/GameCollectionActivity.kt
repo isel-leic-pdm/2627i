@@ -7,10 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import isel.dei.pdm.demos.gamevault.DependenciesContainer
-import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.COMPLETION_KEY
-import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.NAME_KEY
-import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.PLATFORM_KEY
-import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.STATE_KEY
+import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.CRITERIA_KEY
+import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Criteria
 import isel.dei.pdm.demos.gamevault.collection.games.details.GameDetailsActivity
 import isel.dei.pdm.demos.gamevault.domain.collection.games.CollectionQuery
 import isel.dei.pdm.demos.gamevault.ui.common.LocalImageLoader
@@ -57,19 +55,16 @@ class GameCollectionActivity : ComponentActivity() {
 
     companion object {
         /**
-         * Navigates to the games collection, browsed with the given query. Its criteria are passed
-         * as the intent's extras, under the keys the view model reads them from. The initial (see
-         * [CollectionQuery.initial]) is not passed, as it is not a criterion of this screen.
+         * Navigates to the games collection, browsed with the given query. Its [Criteria] are
+         * passed as an extra of the intent, under the key the view model reads them from. The
+         * initial (see [CollectionQuery.initial]) is not passed, as it is not a criterion of this
+         * screen.
          * @param from The activity to navigate from.
          * @param query The query to start browsing with. By default, the whole collection.
          */
         fun navigate(from: ComponentActivity, query: CollectionQuery = CollectionQuery()) {
-            val intent = Intent(from, GameCollectionActivity::class.java).apply {
-                query.state?.let { putExtra(STATE_KEY, it.name) }
-                query.completion?.let { putExtra(COMPLETION_KEY, it.name) }
-                query.platform?.let { putExtra(PLATFORM_KEY, it.id) }
-                query.nameContains?.let { putExtra(NAME_KEY, it.value) }
-            }
+            val intent = Intent(from, GameCollectionActivity::class.java)
+                .putExtra(CRITERIA_KEY, Criteria(query))
             from.startActivity(intent)
         }
     }

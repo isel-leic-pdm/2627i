@@ -3,7 +3,6 @@ package isel.dei.pdm.demos.gamevault.collection.games.details.parts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -14,6 +13,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import isel.dei.pdm.demos.gamevault.R
 import isel.dei.pdm.demos.gamevault.domain.collection.games.toPlayTime
+import isel.dei.pdm.demos.gamevault.ui.common.ContentDialog
+import isel.dei.pdm.demos.gamevault.ui.common.DialogLayout
 import isel.dei.pdm.demos.gamevault.ui.theme.DemoGameVaultTheme
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -32,7 +33,8 @@ import kotlin.time.Duration.Companion.seconds
  * When leaving, the user is also told that leaving stops the session, and may stay instead.
  *
  * The dialog only displays the elapsed time it is given: keeping it up to date is up to the
- * caller. Likewise, it only emits the user's intents.
+ * caller. Likewise, it only emits the user's intents. What it displays is
+ * [StopSessionDialogContent], displayed in a dialog window (see [ContentDialog]).
  *
  * @param elapsedTime The time elapsed since the active play session started.
  * @param isShort Whether the session is short.
@@ -52,8 +54,32 @@ fun StopSessionDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    ContentDialog(onDismissRequest = onDismiss) {
+        StopSessionDialogContent(
+            elapsedTime = elapsedTime,
+            isShort = isShort,
+            isLeaving = isLeaving,
+            onStop = onStop,
+            onDismiss = onDismiss,
+            modifier = modifier
+        )
+    }
+}
+
+/**
+ * What [StopSessionDialog] displays, without its window, so that it can be previewed (see
+ * [ContentDialog]). The parameters are those of [StopSessionDialog].
+ */
+@Composable
+fun StopSessionDialogContent(
+    elapsedTime: Duration,
+    isShort: Boolean,
+    isLeaving: Boolean,
+    onStop: (register: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    DialogLayout(
         title = {
             Text(
                 text = stringResource(
@@ -156,7 +182,7 @@ class StopSessionDialogPreviews {
     @Composable
     fun StoppingPreview() {
         DemoGameVaultTheme {
-            StopSessionDialog(
+            StopSessionDialogContent(
                 elapsedTime = 72.minutes,
                 isShort = false,
                 isLeaving = false,
@@ -170,7 +196,7 @@ class StopSessionDialogPreviews {
     @Composable
     fun StoppingShortPreview() {
         DemoGameVaultTheme {
-            StopSessionDialog(
+            StopSessionDialogContent(
                 elapsedTime = 3.minutes,
                 isShort = true,
                 isLeaving = false,
@@ -184,7 +210,7 @@ class StopSessionDialogPreviews {
     @Composable
     fun LeavingJustStartedPreview() {
         DemoGameVaultTheme {
-            StopSessionDialog(
+            StopSessionDialogContent(
                 elapsedTime = 20.seconds,
                 isShort = true,
                 isLeaving = true,
@@ -198,7 +224,7 @@ class StopSessionDialogPreviews {
     @Composable
     fun LeavingPreview() {
         DemoGameVaultTheme {
-            StopSessionDialog(
+            StopSessionDialogContent(
                 elapsedTime = 72.minutes,
                 isShort = false,
                 isLeaving = true,

@@ -3,11 +3,9 @@ package isel.dei.pdm.demos.gamevault.collection.games
 import androidx.lifecycle.SavedStateHandle
 import isel.dei.pdm.demos.gamevault.MainDispatcherRule
 import isel.dei.pdm.demos.gamevault.adapters.fakes.FakeGameCollectionRepository
-import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.COMPLETION_KEY
-import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.NAME_KEY
-import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.PLATFORM_KEY
-import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.STATE_KEY
+import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.CRITERIA_KEY
 import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.STOP_TIMEOUT
+import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Criteria
 import isel.dei.pdm.demos.gamevault.domain.LimitedResult
 import isel.dei.pdm.demos.gamevault.domain.NonBlankString
 import isel.dei.pdm.demos.gamevault.domain.RecoverablePersistenceException
@@ -148,7 +146,7 @@ class GameCollectionViewModelTest {
     fun initial_query_is_read_from_the_saved_state() = runTest {
         // Arrange
         val savedStateHandle = SavedStateHandle(
-            mapOf(STATE_KEY to State.PLAYING.name, NAME_KEY to "ha")
+            mapOf(CRITERIA_KEY to Criteria(state = State.PLAYING, nameContains = NonBlankString("ha")))
         )
         val viewModel = viewModel(savedStateHandle = savedStateHandle)
 
@@ -167,7 +165,9 @@ class GameCollectionViewModelTest {
     @Test
     fun initial_platform_is_resolved_to_the_one_offered_for_all_its_versions() = runTest {
         // Arrange
-        val viewModel = viewModel(savedStateHandle = SavedStateHandle(mapOf(PLATFORM_KEY to ps5Pro.id)))
+        val viewModel = viewModel(
+            savedStateHandle = SavedStateHandle(mapOf(CRITERIA_KEY to Criteria(platformId = ps5Pro.id)))
+        )
 
         // Act
         collectStates(viewModel)
@@ -181,7 +181,9 @@ class GameCollectionViewModelTest {
     @Test
     fun initial_platform_not_in_the_collection_is_ignored() = runTest {
         // Arrange
-        val viewModel = viewModel(savedStateHandle = SavedStateHandle(mapOf(PLATFORM_KEY to 99L)))
+        val viewModel = viewModel(
+            savedStateHandle = SavedStateHandle(mapOf(CRITERIA_KEY to Criteria(platformId = 99L)))
+        )
 
         // Act
         collectStates(viewModel)
@@ -213,7 +215,7 @@ class GameCollectionViewModelTest {
     @Test
     fun query_change_is_preserved_in_the_saved_state() = runTest {
         // Arrange
-        val savedStateHandle = SavedStateHandle(mapOf(STATE_KEY to State.PAUSED.name))
+        val savedStateHandle = SavedStateHandle(mapOf(CRITERIA_KEY to Criteria(state = State.PAUSED)))
         val viewModel = viewModel(savedStateHandle = savedStateHandle)
         collectStates(viewModel)
 
@@ -227,10 +229,14 @@ class GameCollectionViewModelTest {
         )
 
         // Assert
-        assertNull(savedStateHandle[STATE_KEY])
-        assertEquals(Completion.NOT_FINISHED.name, savedStateHandle[COMPLETION_KEY])
-        assertEquals(switch.id, savedStateHandle[PLATFORM_KEY])
-        assertEquals("ha", savedStateHandle[NAME_KEY])
+        assertEquals(
+            Criteria(
+                completion = Completion.NOT_FINISHED,
+                platformId = switch.id,
+                nameContains = NonBlankString("ha")
+            ),
+            savedStateHandle[CRITERIA_KEY]
+        )
     }
 
     @Test
@@ -371,7 +377,7 @@ class GameCollectionViewModelTest {
 
         // Assert
         assertIs<GameCollectionScreenState.Error>(viewModel.state.value)
-        assertNull(savedStateHandle[STATE_KEY])
+        assertEquals(Criteria(), savedStateHandle[CRITERIA_KEY])
     }
 }
 

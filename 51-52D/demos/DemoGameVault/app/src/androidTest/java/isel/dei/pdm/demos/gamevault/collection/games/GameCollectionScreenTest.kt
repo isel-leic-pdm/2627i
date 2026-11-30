@@ -16,7 +16,8 @@ import isel.dei.pdm.demos.gamevault.R
 import isel.dei.pdm.demos.gamevault.adapters.fakes.FakeGameCollectionRepository
 import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionScreenTestTags.SCREEN_TAG
 import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionScreenViewTestTags.BACK_BUTTON
-import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.STATE_KEY
+import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Companion.CRITERIA_KEY
+import isel.dei.pdm.demos.gamevault.collection.games.GameCollectionViewModel.Criteria
 import isel.dei.pdm.demos.gamevault.collection.games.parts.filters.ActiveFiltersRowTestTags
 import isel.dei.pdm.demos.gamevault.collection.games.parts.filters.FiltersButtonTestTags
 import isel.dei.pdm.demos.gamevault.collection.games.parts.filters.FiltersSheetContentTestTags
@@ -88,7 +89,7 @@ class GameCollectionScreenTest {
                 )
             }
             DemoGameVaultTheme {
-                GameCollectionScreen(viewModel = viewModel, onBack = onBack)
+                GameCollectionScreen(viewModel = viewModel, onBack = onBack, onGameSelected = {})
             }
         }
     }
@@ -136,7 +137,9 @@ class GameCollectionScreenTest {
 
     @Test
     fun initial_query_is_displayed_as_filters() {
-        setScreenContent(savedStateHandle = SavedStateHandle(mapOf(STATE_KEY to State.PLAYING.name)))
+        setScreenContent(
+            savedStateHandle = SavedStateHandle(mapOf(CRITERIA_KEY to Criteria(state = State.PLAYING)))
+        )
 
         composeTestRule.onNodeWithTag(FiltersButtonTestTags.BADGE, useUnmergedTree = true)
             .onChild()
@@ -150,7 +153,9 @@ class GameCollectionScreenTest {
 
     @Test
     fun removing_a_filter_displays_the_games_that_meet_the_new_query() {
-        setScreenContent(savedStateHandle = SavedStateHandle(mapOf(STATE_KEY to State.PLAYING.name)))
+        setScreenContent(
+            savedStateHandle = SavedStateHandle(mapOf(CRITERIA_KEY to Criteria(state = State.PLAYING)))
+        )
 
         composeTestRule
             .onNode(hasTestTag(ActiveFiltersRowTestTags.CHIP) and hasText("Playing"))

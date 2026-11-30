@@ -1,5 +1,6 @@
 package isel.dei.pdm.demos.gamevault.domain.collection.games
 
+import isel.dei.pdm.demos.gamevault.domain.NonBlankString
 import isel.dei.pdm.demos.gamevault.domain.collection.games.PlayStatus.State
 import isel.dei.pdm.demos.gamevault.domain.collection.platforms.Platform
 import kotlinx.datetime.LocalDate
@@ -24,13 +25,16 @@ class CollectionEntryTests {
     private val addedAt = Instant.parse("2026-01-15T10:00:00Z")
     private val sessionStart = Instant.parse("2026-11-08T20:00:00Z")
     private val completedOn = LocalDate(2026, 11, 8)
+    private val today = LocalDate(2026, 11, 28)
+    private val releaseDate = LocalDate(2022, 2, 25)
     private val firstRun = Accomplishment(LocalDate(2025, 1, 1))
 
     private fun entry(
         state: State = State.PLAYING,
         timeSpent: PlayTime = PlayTime(10, 0),
         completedRuns: List<Accomplishment> = emptyList(),
-        sessionStartTime: Instant? = null
+        sessionStartTime: Instant? = null,
+        game: Game = this.game
     ) = CollectionEntry(
         game = game,
         platforms = setOf(platform),
@@ -134,23 +138,21 @@ class CollectionEntryTests {
     // What the play status allows, depending on the session
 
     @Test
-    fun `canLeavePlaying holds only without an active session`() {
-        assertTrue(entry().canLeavePlaying)
-        assertFalse(entryInSession().canLeavePlaying)
-    }
-
-    @Test
-    fun `canBeFinished holds without an active session`() {
-        assertTrue(entry().canBeFinished)
-        assertTrue(entry(state = State.FINISHED, completedRuns = listOf(firstRun)).canBeFinished)
-    }
-
-    @Test
-    fun `canBeFinished holds during a session only if the game was already finished`() {
-        assertFalse(entryInSession().canBeFinished)
-        assertTrue(
-            entry(completedRuns = listOf(firstRun), sessionStartTime = sessionStart).canBeFinished
+    fun `canBeChanged holds only without an active session`() {
+        assertTrue(entry().canBeChanged)
+        assertTrue(entry(state = State.FINISHED, completedRuns = listOf(firstRun)).canBeChanged)
+        assertFalse(entryInSession().canBeChanged)
+        assertFalse(
+            entry(completedRuns = listOf(firstRun), sessionStartTime = sessionStart).canBeChanged
         )
+    }
+
+    @Test
+    fun `canCorrectPlayTime holds without an active session once the game is categorized`() {
+        assertTrue(entry().canCorrectPlayTime)
+        assertTrue(entry(state = State.BACKLOG, timeSpent = PlayTime()).canCorrectPlayTime)
+        assertFalse(entry(state = State.NONE, timeSpent = PlayTime()).canCorrectPlayTime)
+        assertFalse(entryInSession().canCorrectPlayTime)
     }
 
     // Play status operations: each one updates the play status only
@@ -167,7 +169,7 @@ class CollectionEntryTests {
 
     @Test
     fun `addRun adds a run completed on the given date to the play status`() {
-        val updated = entry().addRun(completedOn)
+        val updated = entry().addRun(completedOn, today)
 
         assertEquals(listOf(Accomplishment(completedOn)), updated.playStatus.completedRuns)
         assertEquals(State.FINISHED, updated.playStatus.state)
@@ -175,7 +177,7 @@ class CollectionEntryTests {
 
     @Test
     fun `addPlatinum registers the platinum with the given date in the play status`() {
-        val updated = entry(completedRuns = listOf(firstRun)).addPlatinum(completedOn)
+        val updated = entry(completedRuns = listOf(firstRun)).addPlatinum(completedOn, today)
 
         assertEquals(Accomplishment(completedOn), updated.playStatus.platinum)
     }
@@ -188,14 +190,37 @@ class CollectionEntryTests {
     }
 
     @Test
+    fun `correctPlayTime replaces the play status time spent`() {
+        val updated = entry().correctPlayTime(PlayTime(4, 15))
+
+        assertEquals(PlayTime(4, 15), updated.playStatus.timeSpent)
+        assertEquals(State.PLAYING, updated.playStatus.state)
+    }
+
+    @Test
+    fun `correctPlayTime may clear the play time`() {
+        val updated = entry().correctPlayTime(PlayTime())
+
+        assertTrue(updated.playStatus.timeSpent.isNotRecorded)
+    }
+
+    @Test
+    fun `correctPlayTime before the game is categorized is rejected`() {
+        assertFailsWith<IllegalStateException> {
+            entry(state = State.NONE, timeSpent = PlayTime()).correctPlayTime(PlayTime(1, 0))
+        }
+    }
+
+    @Test
     fun `play status operations keep the remaining properties of the entry`() {
         val entry = entry(completedRuns = listOf(firstRun))
 
         listOf(
             entry.updateStatus(State.PAUSED),
-            entry.addRun(completedOn),
-            entry.addPlatinum(completedOn),
-            entry.addPlayTime(30.minutes)
+            entry.addRun(completedOn, today),
+            entry.addPlatinum(completedOn, today),
+            entry.addPlayTime(30.minutes),
+            entry.correctPlayTime(PlayTime(4, 15))
         ).forEach { updated ->
             assertEquals(game, updated.game)
             assertEquals(setOf(platform), updated.platforms)
@@ -204,11 +229,12 @@ class CollectionEntryTests {
         }
     }
 
-    // Play status operations during a session
+    // Play status operations during a session: all are rejected, as the play status can only be
+    // changed by ending the session
 
     @Test
-    fun `leaving the PLAYING state during a session is rejected`() {
-        listOf(State.BACKLOG, State.PAUSED, State.DROPPED, State.FINISHED).forEach { state ->
+    fun `changing the state during a session is rejected`() {
+        State.entries.forEach { state ->
             assertFailsWith<IllegalStateException> {
                 entryInSession().updateStatus(state)
             }
@@ -216,52 +242,145 @@ class CollectionEntryTests {
     }
 
     @Test
-    fun `staying in the PLAYING state during a session keeps it active`() {
-        assertTrue(entryInSession().updateStatus(State.PLAYING).isSessionActive)
-    }
-
-    @Test
-    fun `finishing the game for the first time during a session is rejected`() {
-        assertFailsWith<IllegalStateException> {
-            entryInSession().addRun(completedOn)
+    fun `adding a run during a session is rejected`() {
+        // Whether it would finish the game for the first time, or it is a replay
+        val replaying = entry(completedRuns = listOf(firstRun), sessionStartTime = sessionStart)
+        listOf(entryInSession(), replaying).forEach { entry ->
+            assertFailsWith<IllegalStateException> {
+                entry.addRun(completedOn, today)
+            }
         }
     }
 
     @Test
-    fun `adding the platinum without completed runs during a session is rejected`() {
-        // The implied run would finish the game for the first time
+    fun `adding the platinum during a session is rejected`() {
+        val replaying = entry(completedRuns = listOf(firstRun), sessionStartTime = sessionStart)
+        listOf(entryInSession(), replaying).forEach { entry ->
+            assertFailsWith<IllegalStateException> {
+                entry.addPlatinum(completedOn, today)
+            }
+        }
+    }
+
+    @Test
+    fun `adding and correcting play time during a session are rejected`() {
         assertFailsWith<IllegalStateException> {
-            entryInSession().addPlatinum(completedOn)
+            entryInSession().addPlayTime(10.minutes)
+        }
+        assertFailsWith<IllegalStateException> {
+            entryInSession().correctPlayTime(PlayTime(4, 15))
+        }
+    }
+
+    // Accomplishment dates
+
+    private fun released() = entry(game = Game(1L, "Elden Ring", releaseDate = releaseDate))
+
+    @Test
+    fun `isValidAccomplishmentDate holds from the release date up to today`() {
+        val entry = released()
+
+        assertTrue(entry.isValidAccomplishmentDate(releaseDate, today))
+        assertTrue(entry.isValidAccomplishmentDate(completedOn, today))
+        assertTrue(entry.isValidAccomplishmentDate(today, today))
+        assertFalse(entry.isValidAccomplishmentDate(LocalDate(2022, 2, 24), today))
+        assertFalse(entry.isValidAccomplishmentDate(LocalDate(2026, 11, 29), today))
+    }
+
+    @Test
+    fun `isValidAccomplishmentDate is only bounded by today if the release date is unknown`() {
+        val entry = entry()
+
+        assertTrue(entry.isValidAccomplishmentDate(LocalDate(1990, 1, 1), today))
+        assertFalse(entry.isValidAccomplishmentDate(LocalDate(2026, 11, 29), today))
+    }
+
+    @Test
+    fun `isValidAccomplishmentDate never holds for games not released yet`() {
+        val unreleased = entry(game = Game(1L, "Elden Ring", releaseDate = LocalDate(2027, 1, 1)))
+
+        assertFalse(unreleased.isValidAccomplishmentDate(today, today))
+        assertFalse(unreleased.isValidAccomplishmentDate(LocalDate(2027, 1, 1), today))
+    }
+
+    @Test
+    fun `adding a run or the platinum with an invalid date is rejected`() {
+        val entry = released()
+        val invalid = listOf(LocalDate(2022, 2, 24), LocalDate(2026, 11, 29))
+
+        invalid.forEach { date ->
+            assertFailsWith<IllegalArgumentException> { entry.addRun(date, today) }
+            assertFailsWith<IllegalArgumentException> { entry.addPlatinum(date, today) }
+        }
+    }
+
+    @Test
+    fun `adding a run or the platinum without a date is valid even for unreleased games`() {
+        val unreleased = entry(game = Game(1L, "Elden Ring", releaseDate = LocalDate(2027, 1, 1)))
+
+        assertEquals(
+            listOf(Accomplishment(null)),
+            unreleased.addRun(null, today).playStatus.completedRuns
+        )
+        assertEquals(Accomplishment(null), unreleased.addPlatinum(null, today).playStatus.platinum)
+    }
+
+    @Test
+    fun `adding a run or the platinum on the release date or today is valid`() {
+        val entry = released()
+
+        listOf(releaseDate, today).forEach { date ->
+            assertEquals(
+                listOf(Accomplishment(date)),
+                entry.addRun(date, today).playStatus.completedRuns
+            )
+            assertEquals(Accomplishment(date), entry.addPlatinum(date, today).playStatus.platinum)
         }
     }
 
     @Test
     fun `addPlatinum without completed runs finishes the entry`() {
-        val updated = entry().addPlatinum(completedOn)
+        val updated = entry().addPlatinum(completedOn, today)
 
         assertEquals(listOf(Accomplishment(completedOn)), updated.playStatus.completedRuns)
         assertEquals(State.FINISHED, updated.playStatus.state)
     }
 
+    // Notes
+
     @Test
-    fun `completing a later run during a session keeps it active`() {
-        // Arrange
-        val replaying = entry(completedRuns = listOf(firstRun), sessionStartTime = sessionStart)
+    fun `CollectionEntry notes cannot exceed MAX_NOTES_LENGTH characters`() {
+        val longest = NonBlankString("a".repeat(CollectionEntry.MAX_NOTES_LENGTH))
 
-        // Act
-        val updated = replaying.addRun(completedOn)
-
-        // Assert
-        assertEquals(2, updated.playStatus.completedRuns.size)
-        assertEquals(sessionStart, updated.sessionStartTime)
+        assertEquals(longest, entry().updateNotes(longest).notes)
+        assertFailsWith<IllegalArgumentException> {
+            entry().updateNotes(NonBlankString("a".repeat(CollectionEntry.MAX_NOTES_LENGTH + 1)))
+        }
     }
 
     @Test
-    fun `adding play time and the platinum during a session keep it active`() {
-        val replaying = entry(completedRuns = listOf(firstRun), sessionStartTime = sessionStart)
+    fun `updateNotes replaces the notes and keeps the rest of the entry`() {
+        val entry = entry().updateNotes(NonBlankString("Stopped at Malenia."))
 
-        assertTrue(entryInSession().addPlayTime(10.minutes).isSessionActive)
-        assertTrue(replaying.addPlatinum(completedOn).isSessionActive)
+        val updated = entry.updateNotes(NonBlankString("Next run: faith build."))
+
+        assertEquals(NonBlankString("Next run: faith build."), updated.notes)
+        assertEquals(entry.copy(notes = updated.notes), updated)
+    }
+
+    @Test
+    fun `updateNotes with null clears the notes`() {
+        val entry = entry().updateNotes(NonBlankString("Stopped at Malenia."))
+
+        assertNull(entry.updateNotes(null).notes)
+    }
+
+    @Test
+    fun `updateNotes during a session keeps it active`() {
+        val updated = entryInSession().updateNotes(NonBlankString("Stopped at Malenia."))
+
+        assertEquals(NonBlankString("Stopped at Malenia."), updated.notes)
+        assertEquals(sessionStart, updated.sessionStartTime)
     }
 
     // Starting sessions
@@ -455,7 +574,7 @@ class CollectionEntryTests {
     fun `ending the session allows finishing the game`() {
         val updated = entryInSession()
             .endSession(now = sessionStart + 1.hours)
-            .addRun(completedOn)
+            .addRun(completedOn, today)
 
         assertEquals(State.FINISHED, updated.playStatus.state)
         assertEquals(PlayTime(11, 0), updated.playStatus.timeSpent)

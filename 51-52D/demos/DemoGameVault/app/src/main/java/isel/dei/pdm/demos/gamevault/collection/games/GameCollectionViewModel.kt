@@ -1,5 +1,7 @@
 package isel.dei.pdm.demos.gamevault.collection.games
 
+import android.os.Parcel
+import android.os.Parcelable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -34,6 +36,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.parcelize.Parceler
+import kotlinx.parcelize.Parcelize
+import kotlinx.parcelize.TypeParceler
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -42,11 +47,11 @@ import kotlin.time.Duration.Companion.seconds
  * state of the screen and for interacting with the remaining parts of the application.
  *
  * The collection is browsed with a [CollectionQuery], changed by the user as a whole (see
- * [onQueryChange]) and applied immediately. Its criteria are preserved in the [SavedStateHandle],
+ * [onQueryChange]) and applied immediately. Its [Criteria] are preserved in the [SavedStateHandle],
  * where the screen's initial query is also expected to be found (e.g. passed by the screens that
- * navigate to it, such as the home screen's shortcuts), under the keys defined in the companion
- * object. The initial (i.e. [CollectionQuery.initial]) is not a criterion of this screen, which
- * navigates the listing by initial instead (see
+ * navigate to it, such as the home screen's shortcuts), under [CRITERIA_KEY]. The initial (i.e.
+ * [CollectionQuery.initial]) is not a criterion of this screen, which navigates the listing by
+ * initial instead (see
  * [isel.dei.pdm.demos.gamevault.collection.games.parts.InitialsIndex]).
  *
  * The query's platform is preserved by its identifier, and resolved among the platforms of the
@@ -74,34 +79,15 @@ import kotlin.time.Duration.Companion.seconds
 class GameCollectionViewModel(
     private val gameRepo: GameCollectionRepository,
     private val platformRepo: PlatformCollectionRepository,
-    private val savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     /**
-     * The criteria of the query, as preserved in the [SavedStateHandle]: the platform is
-     * identified by its identifier, as the platforms are not known when the criteria are
-     * restored (see [queryOf]).
+     * The criteria of the current query, backed by the [SavedStateHandle], where every change is
+     * preserved.
      */
-    // TODO: Make this Parcelable
-    private data class Criteria(
-        val state: PlayStatus.State? = null,
-        val completion: Completion? = null,
-        val platformId: Long? = null,
-        val nameContains: NonBlankString? = null
-    )
-
-    private val _criteria = MutableStateFlow(
-        Criteria(
-            state = savedStateHandle.get<String>(STATE_KEY)
-                ?.let { name -> PlayStatus.State.entries.find { it.name == name } },
-            completion = savedStateHandle.get<String>(COMPLETION_KEY)
-                ?.let { name -> Completion.entries.find { it.name == name } },
-            platformId = savedStateHandle.get<Long>(PLATFORM_KEY),
-            nameContains = savedStateHandle.get<String>(NAME_KEY)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { NonBlankString(it) }
-        )
-    )
+    private val _criteria: MutableStateFlow<Criteria> =
+        savedStateHandle.getMutableStateFlow(CRITERIA_KEY, Criteria())
 
     /**
      * What causes the collection to be observed: the start of the observation, whether the first
@@ -144,17 +130,7 @@ class GameCollectionViewModel(
     fun onQueryChange(query: CollectionQuery) {
         if (state.value is Error)
             return
-        val criteria = Criteria(
-            state = query.state,
-            completion = query.completion,
-            platformId = query.platform?.id,
-            nameContains = query.nameContains
-        )
-        savedStateHandle[STATE_KEY] = criteria.state?.name
-        savedStateHandle[COMPLETION_KEY] = criteria.completion?.name
-        savedStateHandle[PLATFORM_KEY] = criteria.platformId
-        savedStateHandle[NAME_KEY] = criteria.nameContains?.value
-        _criteria.value = criteria
+        _criteria.value = Criteria(query)
     }
 
     /**
@@ -214,28 +190,9 @@ class GameCollectionViewModel(
 
     companion object {
         /**
-         * The key used to preserve the name of the play state of the query in the
-         * [SavedStateHandle].
+         * The key used to preserve the [Criteria] of the query in the [SavedStateHandle].
          */
-        const val STATE_KEY = "state"
-
-        /**
-         * The key used to preserve the name of the completion of the query in the
-         * [SavedStateHandle].
-         */
-        const val COMPLETION_KEY = "completion"
-
-        /**
-         * The key used to preserve the identifier of the platform of the query in the
-         * [SavedStateHandle].
-         */
-        const val PLATFORM_KEY = "platformId"
-
-        /**
-         * The key used to preserve the text searched for in the games' names in the
-         * [SavedStateHandle].
-         */
-        const val NAME_KEY = "nameContains"
+        const val CRITERIA_KEY = "criteria"
 
         /**
          * How long the collection keeps being observed after the last collector stops, so that
@@ -255,5 +212,44 @@ class GameCollectionViewModel(
                     GameCollectionViewModel(gameRepository, platformRepository, createSavedStateHandle())
                 }
             }
+    }
+
+    /**
+     * The criteria of a query, as preserved in the [SavedStateHandle] under [CRITERIA_KEY]: the
+     * platform is identified by its identifier, as the platforms are not known when the criteria
+     * are restored (see [queryOf]). The initial (i.e. [CollectionQuery.initial]) is not included,
+     * as it is not a criterion of this screen.
+     */
+    @Parcelize
+    @TypeParceler<NonBlankString?, NullableNonBlankStringParceler>
+    data class Criteria(
+        val state: PlayStatus.State? = null,
+        val completion: Completion? = null,
+        val platformId: Long? = null,
+        val nameContains: NonBlankString? = null
+    ) : Parcelable {
+
+        /**
+         * The criteria of the given query.
+         */
+        constructor(query: CollectionQuery) : this(
+            state = query.state,
+            completion = query.completion,
+            platformId = query.platform?.id,
+            nameContains = query.nameContains
+        )
+    }
+
+    /**
+     * Parceler for [NonBlankString], which is not supported by Parcelize, as it is a domain type
+     * (i.e. not [Parcelable]). It is parceled as its underlying string.
+     */
+    private object NullableNonBlankStringParceler : Parceler<NonBlankString?> {
+        override fun create(parcel: Parcel): NonBlankString? =
+            parcel.readString()?.let(::NonBlankString)
+
+        override fun NonBlankString?.write(parcel: Parcel, flags: Int) {
+            parcel.writeString(this?.value)
+        }
     }
 }

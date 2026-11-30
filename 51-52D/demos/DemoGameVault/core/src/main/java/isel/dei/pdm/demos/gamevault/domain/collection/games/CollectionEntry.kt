@@ -26,7 +26,15 @@ import kotlin.time.Instant
  *
  * Play time is logged through play sessions: starting a session registers its start time, and
  * ending it adds the elapsed time to the time spent playing. Only the total is kept. Play time
- * may also be added directly (e.g. if the user forgot to start a session).
+ * may also be added directly (e.g. if the user forgot to start a session), or corrected.
+ *
+ * Accomplishments (i.e. completed runs and the platinum) may be dated, in which case the date must
+ * be plausible (see [isValidAccomplishmentDate]): not after the current date, nor before the game's
+ * release date, if known. The current date depends on the user's time zone, so it is given.
+ *
+ * While a play session is active, the play status cannot be changed, other than by ending the
+ * session (see [canBeChanged]). The user's notes are the exception: they can always be changed
+ * (e.g. to write down where they stopped, while playing).
  *
  * The user's notes are the entry's, as they are about the user's play (e.g. where they stopped),
  * not about the game, whose information is kept apart (see [GameDetails]).
@@ -41,6 +49,7 @@ import kotlin.time.Instant
  * @property sessionStartTime The time when the current play session started, or null if no
  * session is active. While a session is active, the game is in the PLAYING state.
  * @property notes The user's personal notes about their play (e.g. where they stopped), if any.
+ * They have at most [MAX_NOTES_LENGTH] characters.
  */
 data class CollectionEntry(
     val game: Game,
@@ -58,6 +67,9 @@ data class CollectionEntry(
         require(sessionStartTime == null || playStatus.state == PlayStatus.State.PLAYING) {
             "Games with an active play session must be in the PLAYING state"
         }
+        require(notes == null || notes.length <= MAX_NOTES_LENGTH) {
+            "The notes cannot have more than $MAX_NOTES_LENGTH characters"
+        }
     }
 
     /**
@@ -67,21 +79,33 @@ data class CollectionEntry(
         get() = sessionStartTime != null
 
     /**
-     * Whether the game can leave the PLAYING state, which it cannot while a play session is
-     * active (it must be ended first). Other states can always be set as long as this holds,
-     * subject to the play status requirements (see [PlayStatus.updateState]).
+     * Whether the play status can be changed (i.e. its state, play time and accomplishments), and
+     * the entry removed from the collection, which they cannot while a play session is active (it
+     * must be ended first). The notes can always be changed.
      */
-    val canLeavePlaying: Boolean
+    val canBeChanged: Boolean
         get() = !isSessionActive
 
     /**
-     * Whether the game can be finished, i.e. whether a completed run or the platinum (which
-     * implies one) can be registered. The first completed run makes the game FINISHED, so it
-     * cannot be registered while a play session is active (it must be ended first). Once finished,
-     * the game can be replayed, so further runs can always be registered.
+     * Whether the play time can be corrected (see [correctPlayTime]): the play status must be
+     * changeable (see [canBeChanged]), and the game must have been categorized, as games in the
+     * NONE state have no play time (see [PlayStatus]).
      */
-    val canBeFinished: Boolean
-        get() = !isSessionActive || playStatus.isFinished
+    val canCorrectPlayTime: Boolean
+        get() = canBeChanged && playStatus.state != PlayStatus.State.NONE
+
+    /**
+     * Whether the given date can be the date of an accomplishment in the game (i.e. of a completed
+     * run or of the platinum): it cannot be after the current date, nor before the game's release
+     * date, if known. If the release date is after the current date (i.e. the game was not
+     * released yet), no date can be.
+     * @param date The date of the accomplishment.
+     * @param today The current date, in the user's time zone.
+     */
+    fun isValidAccomplishmentDate(date: LocalDate, today: LocalDate): Boolean {
+        val releaseDate = game.releaseDate
+        return date <= today && (releaseDate == null || date >= releaseDate)
+    }
 
     /**
      * Checks whether the game is owned on the given platform, regardless of its version (see
@@ -104,52 +128,66 @@ data class CollectionEntry(
         else copy(platforms = platforms + platform)
 
     /**
+     * Replaces the user's notes with the given ones. Unlike the play status, they can always be
+     * changed, even while a play session is active (e.g. to write down where the user stopped).
+     * @param notes The new notes, or null to clear them.
+     * @return A new [CollectionEntry] with the given notes.
+     * @throws IllegalArgumentException If the notes have more than [MAX_NOTES_LENGTH] characters.
+     */
+    fun updateNotes(notes: NonBlankString?): CollectionEntry =
+        copy(notes = notes)
+
+    /**
      * Updates the state of the entry's play status. See [PlayStatus.updateState].
      * @param newState The new state to set.
      * @return A new [CollectionEntry] with the updated status.
-     * @throws IllegalStateException If the new state is not PLAYING and a session is active (it
-     * must be ended first).
+     * @throws IllegalStateException If a session is active (see [canBeChanged]).
      * @throws IllegalArgumentException If the new state does not meet the play status
      * requirements (see [PlayStatus.updateState]).
      */
     fun updateStatus(newState: PlayStatus.State): CollectionEntry {
-        check(canLeavePlaying || newState == PlayStatus.State.PLAYING) {
-            "The game cannot leave the PLAYING state while a play session is active"
-        }
+        checkCanBeChanged()
         return copy(playStatus = playStatus.updateState(newState))
     }
 
     /**
      * Adds a completed run to the play status. See [PlayStatus.addRun].
      * @param completedOn The date the run was completed, or null if unknown.
+     * @param today The current date, in the user's time zone, which the run cannot be after.
      * @return A new [CollectionEntry] with the updated status.
-     * @throws IllegalStateException If this is the first completed run and a session is active
-     * (it must be ended first, as the game becomes FINISHED).
+     * @throws IllegalStateException If a session is active (see [canBeChanged]).
+     * @throws IllegalArgumentException If the date is not valid (see
+     * [isValidAccomplishmentDate]).
      */
-    fun addRun(completedOn: LocalDate?): CollectionEntry {
-        checkNotFinishingDuringSession()
+    fun addRun(completedOn: LocalDate?, today: LocalDate): CollectionEntry {
+        checkCanBeChanged()
+        requireValidAccomplishmentDate(completedOn, today)
         return copy(playStatus = playStatus.addRun(completedOn))
     }
 
     /**
      * Registers the platinum in the play status. See [PlayStatus.addPlatinum].
      * @param obtainedOn The date the platinum was obtained, or null if unknown.
+     * @param today The current date, in the user's time zone, which the platinum cannot be after.
      * @return A new [CollectionEntry] with the updated status.
-     * @throws IllegalStateException If no run was completed yet and a session is active, as the
-     * implied run would finish the game for the first time (see [addRun]).
+     * @throws IllegalStateException If a session is active (see [canBeChanged]).
+     * @throws IllegalArgumentException If the date is not valid (see
+     * [isValidAccomplishmentDate]).
      */
-    fun addPlatinum(obtainedOn: LocalDate?): CollectionEntry {
-        checkNotFinishingDuringSession()
+    fun addPlatinum(obtainedOn: LocalDate?, today: LocalDate): CollectionEntry {
+        checkCanBeChanged()
+        requireValidAccomplishmentDate(obtainedOn, today)
         return copy(playStatus = playStatus.addPlatinum(obtainedOn))
     }
 
     /**
-     * Checks that the game can be finished (see [canBeFinished]).
-     * @throws IllegalStateException If no run was completed yet and a session is active.
+     * Requires the given date of an accomplishment, if known, to be valid (see
+     * [isValidAccomplishmentDate]).
+     * @throws IllegalArgumentException If it is not.
      */
-    private fun checkNotFinishingDuringSession() {
-        check(canBeFinished) {
-            "The game cannot be finished for the first time while a play session is active"
+    private fun requireValidAccomplishmentDate(date: LocalDate?, today: LocalDate) {
+        require(date == null || isValidAccomplishmentDate(date, today)) {
+            "Accomplishments cannot be dated after today, nor before the game's release date"
         }
     }
 
@@ -157,9 +195,40 @@ data class CollectionEntry(
      * Adds the given [duration] to the total time spent playing.
      * @param duration The duration to add.
      * @return A new [CollectionEntry] with the updated status.
+     * @throws IllegalStateException If a session is active (see [canBeChanged]).
+     * @throws IllegalArgumentException If the resulting play time does not meet the play status
+     * requirements (see [PlayStatus]).
      */
-    fun addPlayTime(duration: Duration): CollectionEntry =
-        copy(playStatus = playStatus.addPlayTime(duration))
+    fun addPlayTime(duration: Duration): CollectionEntry {
+        checkCanBeChanged()
+        return copy(playStatus = playStatus.addPlayTime(duration))
+    }
+
+    /**
+     * Replaces the total time spent playing with the given one (e.g. if the user forgot to end a
+     * session, or registered the time spent before adopting the app).
+     * @param timeSpent The total time spent playing.
+     * @return A new [CollectionEntry] with the updated status.
+     * @throws IllegalStateException If the play time cannot be corrected (see
+     * [canCorrectPlayTime]).
+     */
+    fun correctPlayTime(timeSpent: PlayTime): CollectionEntry {
+        check(canCorrectPlayTime) {
+            "The play time cannot be corrected while a play session is active, nor before the " +
+                "game is categorized"
+        }
+        return copy(playStatus = playStatus.copy(timeSpent = timeSpent))
+    }
+
+    /**
+     * Checks that the play status can be changed (see [canBeChanged]).
+     * @throws IllegalStateException If a session is active.
+     */
+    private fun checkCanBeChanged() {
+        check(canBeChanged) {
+            "The play status cannot be changed while a play session is active"
+        }
+    }
 
     /**
      * Starts a play session at the given time. The game becomes PLAYING, whatever its state
@@ -263,5 +332,11 @@ data class CollectionEntry(
          * The duration from which sessions are long (see [isLongSession]).
          */
         val LONG_SESSION: Duration = 3.hours
+
+        /**
+         * The maximum number of characters of the notes, which are meant to be short (e.g. where
+         * the user stopped), rather than a journal.
+         */
+        const val MAX_NOTES_LENGTH: Int = 2000
     }
 }

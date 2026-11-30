@@ -115,7 +115,7 @@ interface GameCollectionRepository {
 
     /**
      * Applies the given change to the entry of the given game, and stores the result, atomically.
-     * The change is a domain operation on the entry (e.g. `{ it.addRun(today) }`), so the domain
+     * The change is a domain operation on the entry (e.g. `{ it.addRun(today, today) }`), so the domain
      * rules are enforced by [CollectionEntry] itself. To start a session, use [startSession]
      * instead, as it requires checking the remaining entries.
      * @param gameId The game's identifier.

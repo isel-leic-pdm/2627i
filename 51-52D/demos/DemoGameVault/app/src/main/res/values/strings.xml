@@ -156,6 +156,51 @@
     <string name="game_details_stop_dialog_stop_and_leave">Stop and leave</string>
     <string name="game_details_stop_dialog_discard">Discard</string>
     <string name="game_details_stop_dialog_register">Register</string>
+    <string name="game_details_play_time_dialog_title">Play time</string>
+    <string name="game_details_play_time_dialog_message">The total time you spent playing this game.</string>
+    <string name="game_details_play_time_dialog_hours">Hours</string>
+    <string name="game_details_play_time_dialog_minutes">Minutes</string>
+    <string name="game_details_play_time_dialog_minutes_error">0 to 59</string>
+    <string name="game_details_play_time_dialog_cancel">Cancel</string>
+    <string name="game_details_play_time_dialog_save">Save</string>
+    <string name="game_details_correct_play_time_failure">Could not save the play time.</string>
+    <string name="game_details_notes_dialog_close_description">Close</string>
+    <string name="game_details_notes_dialog_discard">Discard</string>
+    <string name="game_details_notes_dialog_save">Save</string>
+    <string name="game_details_notes_dialog_placeholder">Where you stopped, what to try next…</string>
+    <!-- The number of characters of the notes, out of the maximum -->
+    <string name="game_details_notes_dialog_length">%1$d / %2$d</string>
+    <string name="game_details_edit_notes_failure">Could not save the notes.</string>
+    <string name="game_details_play_status_dialog_title">Play status</string>
+    <string name="game_details_play_status_dialog_none">You have not categorized it yet.</string>
+    <string name="game_details_play_status_dialog_backlog">You intend to play it.</string>
+    <string name="game_details_play_status_dialog_playing">You are currently playing it.</string>
+    <string name="game_details_play_status_dialog_paused">You stopped playing it, intending to resume it.</string>
+    <string name="game_details_play_status_dialog_finished">You finished it, and are not playing it.</string>
+    <string name="game_details_play_status_dialog_dropped">You stopped playing it, not intending to resume it.</string>
+    <!-- Displayed below the FINISHED option, for games without completed runs -->
+    <string name="game_details_play_status_dialog_finished_hint">Adds a completed run without a date. Use Add run to record when.</string>
+    <string name="game_details_play_status_dialog_cancel">Cancel</string>
+    <string name="game_details_play_status_dialog_save">Save</string>
+    <string name="game_details_change_play_status_failure">Could not change the play status.</string>
+    <string name="game_details_accomplishment_dialog_run_title">Add completed run</string>
+    <string name="game_details_accomplishment_dialog_register_platinum_title">Register platinum</string>
+    <string name="game_details_accomplishment_dialog_edit_platinum_title">Edit platinum</string>
+    <string name="game_details_accomplishment_dialog_date_unknown">Date unknown</string>
+    <!-- Displayed when adding the first completed run -->
+    <string name="game_details_accomplishment_dialog_first_run_hint">The game becomes Finished.</string>
+    <!-- Displayed when registering the platinum of a game without completed runs -->
+    <string name="game_details_accomplishment_dialog_platinum_run_hint">Also registers a completed run on the same date.</string>
+    <string name="game_details_accomplishment_dialog_cancel">Cancel</string>
+    <string name="game_details_accomplishment_dialog_save">Save</string>
+    <string name="game_details_add_run_failure">Could not add the run.</string>
+    <string name="game_details_register_platinum_failure">Could not save the platinum.</string>
+    <string name="game_details_remove_dialog_title">Remove game?</string>
+    <!-- The game's name -->
+    <string name="game_details_remove_dialog_message">%1$s will be removed from your collection, along with its play status, history and notes. This cannot be undone.</string>
+    <string name="game_details_remove_dialog_cancel">Cancel</string>
+    <string name="game_details_remove_dialog_remove">Remove</string>
+    <string name="game_details_remove_failure">Could not remove the game.</string>
 
     <string name="play_session_channel_name">Play session</string>
     <string name="play_session_channel_description">Shows the active play session, and for how long you have been playing.</string>

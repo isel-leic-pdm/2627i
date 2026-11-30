@@ -246,27 +246,39 @@ class GameDetailsScreenViewTest {
     }
 
     @Test
-    fun during_a_session_of_a_game_not_finished_yet_it_can_neither_leave_playing_nor_be_finished() {
+    fun during_a_session_only_the_notes_can_be_edited() {
         setViewContent(entry = entry(sessionStartTime = sessionStart), sessionElapsedTime = 30.minutes)
 
         changeStateButton().assertIsNotEnabled()
+        editPlayTimeButton().assertIsNotEnabled()
         addRunButton().assertIsNotEnabled()
         addPlatinumAction().assertIsNotEnabled()
-        editPlayTimeButton().assertIsEnabled()
+        node(GameNotesTestTags.EDIT_BUTTON).performScrollTo().assertIsEnabled()
         node(PlaySessionBarTestTags.ELAPSED_TIME).assertTextEquals("Playing for 30 min")
         node(PlaySessionBarTestTags.STOP_BUTTON).assertIsDisplayed()
     }
 
     @Test
-    fun during_a_session_of_a_finished_game_runs_and_the_platinum_can_be_registered() {
+    fun during_a_session_of_a_finished_game_only_the_notes_can_be_edited() {
+        // Replays included: neither runs nor the platinum can be registered
         setViewContent(
             entry = entry(playStatus = finishedPlayStatus(), sessionStartTime = sessionStart),
             sessionElapsedTime = 30.minutes
         )
 
         changeStateButton().assertIsNotEnabled()
-        addRunButton().assertIsEnabled()
-        addPlatinumAction().assertIsEnabled()
+        editPlayTimeButton().assertIsNotEnabled()
+        addRunButton().assertIsNotEnabled()
+        addPlatinumAction().assertIsNotEnabled()
+        node(GameNotesTestTags.EDIT_BUTTON).performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun the_play_time_cannot_be_edited_before_the_game_is_categorized() {
+        setViewContent(entry = entry(playStatus = PlayStatus()))
+
+        editPlayTimeButton().assertIsNotEnabled()
+        changeStateButton().assertIsEnabled()
     }
 
     @Test

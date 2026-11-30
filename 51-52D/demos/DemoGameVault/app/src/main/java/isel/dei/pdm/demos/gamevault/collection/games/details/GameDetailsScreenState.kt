@@ -63,5 +63,14 @@ sealed class GameDetailsScreenState {
  * @property error The error that occurred.
  */
 data class GameActionFailure(val action: Action, val error: PersistenceException) {
-    enum class Action { START_SESSION, STOP_SESSION }
+    enum class Action {
+        START_SESSION,
+        STOP_SESSION,
+        CHANGE_PLAY_STATUS,
+        CORRECT_PLAY_TIME,
+        ADD_RUN,
+        REGISTER_PLATINUM,
+        EDIT_NOTES,
+        REMOVE
+    }
 }
