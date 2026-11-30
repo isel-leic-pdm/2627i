@@ -33,11 +33,14 @@ import isel.dei.pdm.demos.gamevault.ui.theme.DemoGameVaultTheme
  * The composable function that defines the home screen: the app bar, with access to the settings
  * and to secondary features, and the home view contents.
  *
- * DRAFT: The callbacks of screens that do not exist yet default to no-ops.
- *
  * @param viewModel The view model for the screen.
  * @param onOpenSettings The callback to be invoked when the user requests the settings.
  * @param onOpenPlatforms The callback to be invoked when the user requests the platforms collection.
+ * @param onAddGame The callback to be invoked when the user wants to add a game to the collection.
+ * @param onGameSelected The callback to be invoked when the user selects a game being played.
+ * @param onFilterSelected The callback to be invoked when the user selects a filter, to browse the
+ * collection filtered by it.
+ * @param onBrowseAll The callback to be invoked when the user wants to browse the whole collection.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,10 +48,10 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onOpenSettings: () -> Unit,
     onOpenPlatforms: () -> Unit,
-    onAddGame: () -> Unit = { },
-    onGameSelected: (CollectionItem) -> Unit = { },
-    onFilterSelected: (CollectionFilter) -> Unit = { },
-    onBrowseAll: () -> Unit = { }
+    onAddGame: () -> Unit,
+    onGameSelected: (CollectionItem) -> Unit,
+    onFilterSelected: (CollectionFilter) -> Unit,
+    onBrowseAll: () -> Unit
 ) {
     val nowPlaying = viewModel.nowPlaying.collectAsStateWithLifecycle().value
     val summary = viewModel.summary.collectAsStateWithLifecycle().value
@@ -121,7 +124,11 @@ class HomeScreenPreviews {
             HomeScreen(
                 viewModel = HomeViewModel(FakeGameCollectionRepository(HomeScreenSampleData.entries)),
                 onOpenSettings = {},
-                onOpenPlatforms = {}
+                onOpenPlatforms = {},
+                onAddGame = {},
+                onGameSelected = {},
+                onFilterSelected = {},
+                onBrowseAll = {}
             )
         }
     }

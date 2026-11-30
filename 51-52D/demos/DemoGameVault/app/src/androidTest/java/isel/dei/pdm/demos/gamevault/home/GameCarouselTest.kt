@@ -7,6 +7,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,10 +16,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.core.graphics.createBitmap
 import androidx.test.platform.app.InstrumentationRegistry
 import isel.dei.pdm.demos.gamevault.R
+import isel.dei.pdm.demos.gamevault.domain.Uri
 import isel.dei.pdm.demos.gamevault.domain.collection.games.CollectionEntry
 import isel.dei.pdm.demos.gamevault.domain.collection.games.CollectionItem
 import isel.dei.pdm.demos.gamevault.domain.collection.games.toItem
@@ -25,6 +30,9 @@ import isel.dei.pdm.demos.gamevault.domain.collection.games.Game
 import isel.dei.pdm.demos.gamevault.domain.collection.games.PlayStatus
 import isel.dei.pdm.demos.gamevault.domain.collection.games.PlayTime
 import isel.dei.pdm.demos.gamevault.domain.collection.platforms.Platform
+import isel.dei.pdm.demos.gamevault.images.ImageLoader
+import isel.dei.pdm.demos.gamevault.ui.common.AsyncImageTestTags
+import isel.dei.pdm.demos.gamevault.ui.common.LocalImageLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,6 +62,19 @@ class GameCarouselTest {
     private val fontScale = mutableFloatStateOf(1f)
 
     /**
+     * The URIs of the images requested to the image loader, in order.
+     */
+    private val requestedImages = mutableListOf<Uri>()
+
+    /**
+     * An image loader that records the requested URIs and loads a blank image for each of them.
+     */
+    private val recordingLoader: ImageLoader = { uri ->
+        requestedImages += uri
+        Result.success(createBitmap(100, 100).asImageBitmap())
+    }
+
+    /**
      * Displays a carousel with the given items.
      */
     private fun setCarouselContent(
@@ -63,7 +84,8 @@ class GameCarouselTest {
         composeTestRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale.floatValue)
+                LocalDensity provides Density(density.density, fontScale.floatValue),
+                LocalImageLoader provides recordingLoader
             ) {
                 GameCarousel(items = items, onItemSelected = onItemSelected)
             }
@@ -123,6 +145,35 @@ class GameCarouselTest {
         composeTestRule
             .onNodeWithText(expectedDetails)
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun item_displays_the_game_cover() {
+        val coverUri = Uri("https://example.com/elden-ring-cover.png")
+        setCarouselContent(listOf(eldenRing.copy(coverUri = coverUri)))
+
+        composeTestRule
+            .onNode(
+                hasTestTag(AsyncImageTestTags.SUCCESS) and
+                    hasAnyAncestor(hasTestTag(GameCarouselTestTags.COVER)),
+                useUnmergedTree = true
+            )
+            .assertExists()
+        assertEquals(listOf(coverUri), requestedImages)
+    }
+
+    @Test
+    fun item_without_cover_displays_the_image_as_not_available() {
+        setCarouselContent(listOf(eldenRing))
+
+        composeTestRule
+            .onNode(
+                hasTestTag(AsyncImageTestTags.ERROR) and
+                    hasAnyAncestor(hasTestTag(GameCarouselTestTags.COVER)),
+                useUnmergedTree = true
+            )
+            .assertExists()
+        assertTrue(requestedImages.isEmpty())
     }
 
     // Text size bounds

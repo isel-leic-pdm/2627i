@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +23,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
@@ -58,13 +60,18 @@ import kotlinx.datetime.LocalDate
  * are displayed according to their own states, so that each one can be loading or have failed
  * independently of the other.
  *
+ * If more games are being played than those displayed (see [NowPlayingState.Loaded.hasMore]), a
+ * link to see them all (i.e. the collection filtered by the PLAYING state) is displayed next to
+ * the section's title.
+ *
  * @param nowPlaying The state of the games being played.
  * @param summary The state of the summary of the user's accomplishments.
  * @param onRetryNowPlaying Callback invoked when the user retries loading the games being played.
  * @param onRetrySummary Callback invoked when the user retries computing the summary.
  * @param onGameSelected Callback invoked when the user selects a game being played.
  * @param onFilterSelected Callback invoked when the user selects a filter, to browse the
- * collection filtered by it.
+ * collection filtered by it. Also invoked with the corresponding filter when the user wants to see
+ * all the games being played, or to pick one from the backlog.
  * @param onBrowseAll Callback invoked when the user wants to browse the whole collection.
  * @param onAddGame Callback invoked when the user wants to add a game to the collection.
  * @param modifier Modifier to be applied to the view's layout.
@@ -90,7 +97,16 @@ fun HomeScreenView(
     ) {
         Section(
             title = stringResource(R.string.home_continue_playing_title),
-            modifier = Modifier.testTag(HomeScreenViewTestTags.NOW_PLAYING_SECTION)
+            modifier = Modifier.testTag(HomeScreenViewTestTags.NOW_PLAYING_SECTION),
+            action = {
+                if (nowPlaying is NowPlayingState.Loaded && nowPlaying.hasMore) {
+                    SeeAllLink(
+                        onClick = {
+                            onFilterSelected(CollectionFilter.InState(PlayStatus.State.PLAYING))
+                        }
+                    )
+                }
+            }
         ) {
             // The region takes the carousel's height in all states, so that the sections below
             // it do not shift when its state changes (e.g. when loading completes)
@@ -138,20 +154,66 @@ fun HomeScreenView(
 
 /**
  * A titled section of the home screen.
+ * @param title The section's title.
+ * @param modifier Modifier to be applied to the section's layout.
+ * @param action The action displayed at the end of the title's row, if any. As it may only be
+ * displayed in some states (e.g. a link), the row always takes the height of an interactive
+ * component when the section has one, so that the contents below it do not shift when it appears.
+ * @param content The section's contents.
  */
 @Composable
 private fun Section(
     title: String,
     modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
+        if (action == null) {
+            SectionTitle(title = title, modifier = Modifier.padding(horizontal = 16.dp))
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = LocalMinimumInteractiveComponentSize.current)
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionTitle(title = title, modifier = Modifier.weight(1f))
+                action()
+            }
+        }
         content()
+    }
+}
+
+/**
+ * The title of a [Section].
+ */
+@Composable
+private fun SectionTitle(title: String, modifier: Modifier = Modifier) {
+    Text(text = title, style = MaterialTheme.typography.titleMedium, modifier = modifier)
+}
+
+/**
+ * A link to see all the games being played, displayed next to the title of their section. The
+ * trailing arrow signals navigation, as in the collection shortcuts.
+ */
+@Composable
+private fun SeeAllLink(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.testTag(HomeScreenViewTestTags.SEE_ALL_PLAYING)
+    ) {
+        Text(
+            text = stringResource(R.string.home_see_all_playing_label),
+            modifier = Modifier.padding(end = ButtonDefaults.IconSpacing)
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.IconSize)
+        )
     }
 }
 
@@ -387,6 +449,7 @@ private fun Stat(value: String, label: String) {
 
 object HomeScreenViewTestTags {
     const val NOW_PLAYING_SECTION = "HomeNowPlayingSection"
+    const val SEE_ALL_PLAYING = "HomeSeeAllPlaying"
     const val COLLECTION_SECTION = "HomeCollectionSection"
     const val SUMMARY_SECTION = "HomeSummarySection"
 }
@@ -454,6 +517,11 @@ class HomeScreenViewPreviews {
     @Composable
     fun PlayingPreview() =
         PreviewOf(NowPlayingState.Loaded(HomeScreenSampleData.playing, hasMore = false))
+
+    @Preview(showBackground = true, name = "More games being played")
+    @Composable
+    fun MorePlayingPreview() =
+        PreviewOf(NowPlayingState.Loaded(HomeScreenSampleData.playing, hasMore = true))
 
     @Preview(showBackground = true, name = "Nothing being played")
     @Composable

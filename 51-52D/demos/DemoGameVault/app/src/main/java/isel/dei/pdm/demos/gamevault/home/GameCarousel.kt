@@ -9,11 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.CarouselItemScope
@@ -26,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -42,6 +39,7 @@ import isel.dei.pdm.demos.gamevault.domain.collection.games.PlayStatus
 import isel.dei.pdm.demos.gamevault.domain.collection.games.PlayTime
 import isel.dei.pdm.demos.gamevault.domain.collection.games.toItem
 import isel.dei.pdm.demos.gamevault.domain.collection.platforms.Platform
+import isel.dei.pdm.demos.gamevault.ui.common.AsyncImage
 import isel.dei.pdm.demos.gamevault.ui.theme.DemoGameVaultTheme
 import kotlinx.datetime.LocalDate
 
@@ -62,7 +60,8 @@ val DEFAULT_CAROUSEL_HEIGHT: Dp = 220.dp
 /**
  * A carousel of collection items, each displayed as the game's cover with its name, platform
  * and play time on top of it. Uses Material 3's multi-browse carousel: the items shrink and are
- * masked (clipped) as they scroll towards the carousel's edges.
+ * masked (clipped) as they scroll towards the carousel's edges. The covers are loaded with the
+ * image loader provided through [isel.dei.pdm.demos.gamevault.ui.common.LocalImageLoader].
  *
  * @param items The collection items to be displayed.
  * @param onItemSelected Callback invoked when the user selects an item.
@@ -94,8 +93,9 @@ fun GameCarousel(
 }
 
 /**
- * An item of the [GameCarousel], displaying a collection item.
- * PLACEHOLDER: The cover is a placeholder box, to be replaced by the game's cover image.
+ * An item of the [GameCarousel], displaying a collection item: the game's cover, cropped to fill
+ * the item, with the game's information on top of it. The cover is decorative, as the game's name
+ * is displayed on top of it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,13 +108,13 @@ private fun CarouselItemScope.GameCarouselItem(item: CollectionItem, onSelected:
             .clickable(onClick = onSelected)
             .testTag(GameCarouselTestTags.ITEM)
     ) {
-        Icon(
-            imageVector = Icons.Filled.SportsEsports,
+        AsyncImage(
+            uri = item.coverUri,
             contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(48.dp)
-                .align(Alignment.Center),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                .fillMaxSize()
+                .testTag(GameCarouselTestTags.COVER)
         )
         // The text's font scale is capped, so that the text never takes over the cover
         val density = LocalDensity.current
@@ -170,6 +170,7 @@ private fun CarouselItemScope.GameCarouselItem(item: CollectionItem, onSelected:
 object GameCarouselTestTags {
     const val CAROUSEL = "GameCarousel"
     const val ITEM = "GameCarouselItem"
+    const val COVER = "GameCarouselItemCover"
     const val TITLE = "GameCarouselItemTitle"
     const val DETAILS = "GameCarouselItemDetails"
 }

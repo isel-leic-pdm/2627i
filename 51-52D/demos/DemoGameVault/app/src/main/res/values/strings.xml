@@ -8,6 +8,7 @@
     <string name="home_platforms_menu_label">My Platforms</string>
     <string name="home_add_game_label">Add game</string>
     <string name="home_continue_playing_title">Continue playing</string>
+    <string name="home_see_all_playing_label">See all</string>
     <string name="home_continue_playing_empty">You are not playing anything right now.</string>
     <string name="home_pick_from_backlog_label">Pick one from your backlog</string>
     <string name="home_collection_title">My collection</string>

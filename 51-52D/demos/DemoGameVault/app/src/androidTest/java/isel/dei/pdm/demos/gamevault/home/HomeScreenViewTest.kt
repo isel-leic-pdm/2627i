@@ -18,6 +18,7 @@ import isel.dei.pdm.demos.gamevault.domain.RecoverablePersistenceException
 import isel.dei.pdm.demos.gamevault.domain.collection.games.PlayStatus
 import isel.dei.pdm.demos.gamevault.home.HomeScreenViewTestTags.COLLECTION_SECTION
 import isel.dei.pdm.demos.gamevault.home.HomeScreenViewTestTags.NOW_PLAYING_SECTION
+import isel.dei.pdm.demos.gamevault.home.HomeScreenViewTestTags.SEE_ALL_PLAYING
 import isel.dei.pdm.demos.gamevault.home.HomeScreenViewTestTags.SUMMARY_SECTION
 import isel.dei.pdm.demos.gamevault.ui.theme.DemoGameVaultTheme
 import org.junit.Assert.assertEquals
@@ -28,6 +29,7 @@ class HomeScreenViewTest {
 
     private companion object {
         val PLAYING = NowPlayingState.Loaded(HomeScreenSampleData.playing, hasMore = false)
+        val PLAYING_WITH_MORE = NowPlayingState.Loaded(HomeScreenSampleData.playing, hasMore = true)
         val NOTHING_PLAYING = NowPlayingState.Loaded(emptyList(), hasMore = false)
         val SUMMARY = SummaryState.Loaded(HomeScreenSampleData.summary)
         val NOW_PLAYING_ERROR = NowPlayingState.Error(RecoverablePersistenceException())
@@ -124,6 +126,32 @@ class HomeScreenViewTest {
         composeTestRule.onNodeWithTag(GameCarouselTestTags.CAROUSEL).assertIsDisplayed()
     }
 
+    // More games being played than those displayed
+
+    @Test
+    fun see_all_link_is_displayed_when_more_games_are_being_played() {
+        setViewContent(nowPlaying = { PLAYING_WITH_MORE })
+
+        composeTestRule.onNodeWithTag(SEE_ALL_PLAYING).assertIsDisplayed()
+    }
+
+    @Test
+    fun see_all_link_is_not_displayed_when_all_games_being_played_are_displayed() {
+        setViewContent(nowPlaying = { PLAYING })
+
+        composeTestRule.onNodeWithTag(SEE_ALL_PLAYING).assertDoesNotExist()
+    }
+
+    @Test
+    fun see_all_link_selects_the_playing_filter() {
+        var selectedFilter: CollectionFilter? = null
+        setViewContent(nowPlaying = { PLAYING_WITH_MORE }, onFilterSelected = { selectedFilter = it })
+
+        composeTestRule.onNodeWithTag(SEE_ALL_PLAYING).performClick()
+
+        assertEquals(CollectionFilter.InState(PlayStatus.State.PLAYING), selectedFilter)
+    }
+
     // Nothing being played
 
     @Test
@@ -149,7 +177,7 @@ class HomeScreenViewTest {
         }
         val loadingTop = collectionTop()
 
-        listOf(PLAYING, NOTHING_PLAYING, NOW_PLAYING_ERROR).forEach { state ->
+        listOf(PLAYING, PLAYING_WITH_MORE, NOTHING_PLAYING, NOW_PLAYING_ERROR).forEach { state ->
             nowPlaying.value = state
             assertEquals("Collection section moved in $state", loadingTop, collectionTop())
         }

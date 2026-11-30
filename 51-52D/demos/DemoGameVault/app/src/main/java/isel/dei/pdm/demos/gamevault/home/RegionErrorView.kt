@@ -34,8 +34,6 @@ import isel.dei.pdm.demos.gamevault.ui.theme.DemoGameVaultTheme
  * which waiting does not solve: the tip therefore suggests freeing up space and restarting the
  * device, should retrying not be enough.
  *
- * DRAFT: The design is still being iterated.
- *
  * @param onRetry Callback invoked when the user wants to retry loading the region.
  * @param modifier Modifier to be applied to the view's layout.
  */
